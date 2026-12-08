@@ -1,40 +1,31 @@
 
+import mongoose from "mongoose";
 import Monitor from "../models/monitor.model.js";
+import MonitorResult from "../models/monitorResult.model.js";
+import Incident from "../models/incident.model.js";
+import { validateMonitorUrl } from "../utils/validateUrl.js";
 
+// POST /api/monitors
 export const createMonitor = async (req, res) => {
   try {
     const { name, url, interval, timeout } = req.body;
 
-    // 1. Validate required fields
-    if (!name || !url) {
+    if (!name || typeof name !== "string" || !name.trim() || !url) {
       return res.status(400).json({
         success: false,
         message: "Name and URL are required",
       });
     }
 
-    // 2. Validate URL
-    let parsedUrl;
-
-    try {
-      parsedUrl = new URL(url);
-    } catch {
+    const urlCheck = await validateMonitorUrl(url);
+    if (!urlCheck.valid) {
       return res.status(400).json({
         success: false,
-        message: "Invalid URL",
+        message: urlCheck.message,
       });
     }
 
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-      return res.status(400).json({
-        success: false,
-        message: "Only HTTP and HTTPS URLs are allowed",
-      });
-    }
-
-    // 3. Validate interval
     const selectedInterval = interval ?? 5;
-
     if (![1, 5, 10].includes(selectedInterval)) {
       return res.status(400).json({
         success: false,
@@ -42,13 +33,24 @@ export const createMonitor = async (req, res) => {
       });
     }
 
-    // 4. Create monitor
+    const selectedTimeout = timeout ?? 10000;
+    if (
+      !Number.isInteger(selectedTimeout) ||
+      selectedTimeout < 1000 ||
+      selectedTimeout > 30000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Timeout must be between 1000 and 30000 ms",
+      });
+    }
+
     const monitor = await Monitor.create({
       userId: req.user._id,
       name: name.trim(),
-      url: parsedUrl.toString(),
+      url: urlCheck.url,
       interval: selectedInterval,
-      timeout: timeout ?? 10000,
+      timeout: selectedTimeout,
       status: "UNKNOWN",
       isActive: true,
       nextCheckAt: new Date(),
@@ -59,7 +61,6 @@ export const createMonitor = async (req, res) => {
       message: "Monitor created successfully",
       monitor,
     });
-
   } catch (error) {
     console.error("Create monitor error:", error);
 
@@ -70,11 +71,7 @@ export const createMonitor = async (req, res) => {
   }
 };
 
-
-
-
-    // all monitors
-
+// GET /api/monitors
 export const getMonitors = async (req, res) => {
   try {
     const monitors = await Monitor.find({
@@ -86,7 +83,6 @@ export const getMonitors = async (req, res) => {
       count: monitors.length,
       monitors,
     });
-
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -95,12 +91,53 @@ export const getMonitors = async (req, res) => {
   }
 };
 
+// GET /api/monitors/summary
+export const getDashboardSummary = async (req, res) => {
+  try {
+    const userMonitors = await Monitor.find({ userId: req.user._id }).select(
+      "_id status isActive"
+    );
 
+    const monitorIds = userMonitors.map((m) => m._id);
 
-        //   single monitors
+    const openIncidents = await Incident.countDocuments({
+      monitorId: { $in: monitorIds },
+      status: "OPEN",
+    });
 
+    const totalMonitors = userMonitors.length;
+    const activeMonitors = userMonitors.filter((m) => m.isActive).length;
+    const upMonitors = userMonitors.filter((m) => m.status === "UP").length;
+    const downMonitors = userMonitors.filter((m) => m.status === "DOWN").length;
+
+    return res.status(200).json({
+      success: true,
+      summary: {
+        totalMonitors,
+        activeMonitors,
+        upMonitors,
+        downMonitors,
+        openIncidents,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch dashboard summary",
+    });
+  }
+};
+
+// GET /api/monitors/:id
 export const getMonitorById = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid monitor ID",
+      });
+    }
+
     const monitor = await Monitor.findOne({
       _id: req.params.id,
       userId: req.user._id,
@@ -117,7 +154,6 @@ export const getMonitorById = async (req, res) => {
       success: true,
       monitor,
     });
-
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -126,16 +162,17 @@ export const getMonitorById = async (req, res) => {
   }
 };
 
-
-
-
-       // update monitor 
-
-
+// PATCH /api/monitors/:id
 export const updateMonitor = async (req, res) => {
   try {
-    const allowedFields = ["name", "url", "interval", "timeout"];
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid monitor ID",
+      });
+    }
 
+    const allowedFields = ["name", "url", "interval", "timeout"];
     const updates = {};
 
     for (const field of allowedFields) {
@@ -158,56 +195,46 @@ export const updateMonitor = async (req, res) => {
           message: "Invalid monitor name",
         });
       }
-
       updates.name = updates.name.trim();
     }
 
     if (updates.url !== undefined) {
-      if (typeof updates.url !== "string") {
+      const urlCheck = await validateMonitorUrl(updates.url);
+      if (!urlCheck.valid) {
         return res.status(400).json({
           success: false,
-          message: "Invalid URL",
+          message: urlCheck.message,
         });
       }
-
-      let parsedUrl;
-
-      try {
-        parsedUrl = new URL(updates.url);
-      } catch {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid URL",
-        });
-      }
-
-      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-        return res.status(400).json({
-          success: false,
-          message: "Only HTTP and HTTPS URLs are allowed",
-        });
-      }
-
-      updates.url = parsedUrl.toString();
+      updates.url = urlCheck.url;
     }
 
-    if (updates.interval !== undefined &&
-        ![1, 5, 10].includes(updates.interval)) {
+    if (
+      updates.interval !== undefined &&
+      ![1, 5, 10].includes(updates.interval)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid interval",
+        message: "Interval must be 1, 5 or 10 minutes",
       });
     }
 
-    if (updates.timeout !== undefined &&
-        (!Number.isInteger(updates.timeout) ||
-         updates.timeout < 1000 ||
-         updates.timeout > 30000)) {
+    if (
+      updates.timeout !== undefined &&
+      (!Number.isInteger(updates.timeout) ||
+        updates.timeout < 1000 ||
+        updates.timeout > 30000)
+    ) {
       return res.status(400).json({
         success: false,
         message: "Timeout must be between 1000 and 30000 ms",
       });
     }
+
+    const shouldReschedule =
+      updates.interval !== undefined ||
+      updates.url !== undefined ||
+      updates.timeout !== undefined;
 
     const monitor = await Monitor.findOneAndUpdate(
       {
@@ -217,15 +244,11 @@ export const updateMonitor = async (req, res) => {
       {
         $set: {
           ...updates,
-          ...(updates.interval !== undefined ||
-              updates.url !== undefined ||
-              updates.timeout !== undefined
-            ? { nextCheckAt: new Date() }
-            : {}),
+          ...(shouldReschedule ? { nextCheckAt: new Date() } : {}),
         },
       },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -242,23 +265,24 @@ export const updateMonitor = async (req, res) => {
       message: "Monitor updated",
       monitor,
     });
-
   } catch (error) {
     return res.status(500).json({
       success: false,
       message: "Failed to update monitor",
     });
   }
-};       
+};
 
-
-
-
-
-//  pause and resume monitor 
-
+// PATCH /api/monitors/:id/toggle
 export const toggleMonitor = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid monitor ID",
+      });
+    }
+
     const monitor = await Monitor.findOne({
       _id: req.params.id,
       userId: req.user._id,
@@ -272,23 +296,15 @@ export const toggleMonitor = async (req, res) => {
     }
 
     monitor.isActive = !monitor.isActive;
-
-    if (monitor.isActive) {
-      monitor.nextCheckAt = new Date();
-    } else {
-      monitor.nextCheckAt = null;
-    }
+    monitor.nextCheckAt = monitor.isActive ? new Date() : null;
 
     await monitor.save();
 
     return res.status(200).json({
       success: true,
-      message: monitor.isActive
-        ? "Monitor resumed"
-        : "Monitor paused",
+      message: monitor.isActive ? "Monitor resumed" : "Monitor paused",
       monitor,
     });
-
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -297,12 +313,16 @@ export const toggleMonitor = async (req, res) => {
   }
 };
 
-
-
-
-//  delete monitor 
+// DELETE /api/monitors/:id
 export const deleteMonitor = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid monitor ID",
+      });
+    }
+
     const monitor = await Monitor.findOneAndDelete({
       _id: req.params.id,
       userId: req.user._id,
@@ -315,11 +335,16 @@ export const deleteMonitor = async (req, res) => {
       });
     }
 
+    // Clean up check history and incidents for this deleted monitor
+    await Promise.all([
+      MonitorResult.deleteMany({ monitorId: monitor._id }),
+      Incident.deleteMany({ monitorId: monitor._id }),
+    ]);
+
     return res.status(200).json({
       success: true,
       message: "Monitor deleted successfully",
     });
-
   } catch (error) {
     return res.status(500).json({
       success: false,

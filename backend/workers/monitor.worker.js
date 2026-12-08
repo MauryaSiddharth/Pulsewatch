@@ -54,25 +54,22 @@ const monitorWorker = new Worker(
 
     const timeoutMs = Number(monitor.timeout) || 10000;
     const result = await checkWebsite(monitor.url, timeoutMs);
+    const checkedAt = new Date();
 
     console.log("website check result", result);
 
-    // save monitoring result
+    // Save monitoring result
     await MonitorResult.create({
       monitorId: monitor._id,
       statusCode: result.statusCode,
       responseTime: result.responseTime,
       isUp: result.isUp,
       errorMessage: result.errorMessage,
-      checkedAt: new Date(),
+      checkedAt,
     });
 
-
     await updateIncidentState(monitor._id, result);
-     
 
-
-    const checkedAt = new Date();
     const intervalMinutes = Number(monitor.interval) || 5;
 
     await Monitor.findByIdAndUpdate(monitor._id, {
