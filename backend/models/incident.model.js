@@ -35,7 +35,7 @@ const incidentSchema = new mongoose.Schema(
 
 // Enforce at most one open incident per monitor
 incidentSchema.index(
-  { monitorId: 1 },
+  { monitorId: 1 ,status:1},
   {
     unique: true,
     partialFilterExpression: { status: "OPEN" },

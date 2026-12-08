@@ -52,6 +52,12 @@ const monitorSchema = new mongoose.Schema(
       default: "UNKNOWN",
     },
 
+    consecutiveFailures: {
+  type: Number,
+  default: 0,
+  min: 0,
+},
+
     lastCheckedAt: {
       type: Date,
       default: null,
@@ -61,6 +67,7 @@ const monitorSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    
   },
   { timestamps: true }
 );

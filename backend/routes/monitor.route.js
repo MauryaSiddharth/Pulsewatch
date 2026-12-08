@@ -1,4 +1,5 @@
 import express from "express";
+import { getMonitorHistory } from "../controllers/monitorHistory.controller.js";
 
 import {
   createMonitor,
@@ -25,5 +26,7 @@ router.route("/:id")
   .delete(deleteMonitor);
 
 router.patch("/:id/toggle", toggleMonitor);
+
+router.get("/:monitorId/history", protect, getMonitorHistory);
 
 export default router;
