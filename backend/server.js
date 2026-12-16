@@ -12,7 +12,9 @@ const app = express();
 
 // Middleware
 const allowedOrigins = process.env.FRONTEND_URL
-  ? process.env.FRONTEND_URL.split(",").map((origin) => origin.trim())
+  ? process.env.FRONTEND_URL.split(",").map((origin) =>
+      origin.trim().replace(/\/+$/, "")
+    )
   : null;
 
 app.use(
