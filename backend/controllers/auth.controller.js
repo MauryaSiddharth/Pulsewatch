@@ -1,5 +1,6 @@
 import User from "../models/user.model.js";
 import generateToken from "../utils/generateToken.js";
+import { getEmailConfigStatus, sendTestEmail } from "../services/email.service.js";
 
 // POST /api/auth/register
 export const registerUser = async (req, res) => {
@@ -123,5 +124,46 @@ export const getCurrentUser = async (req, res) => {
       name: req.user.name,
       email: req.user.email,
     },
+  });
+};
+
+// GET /api/auth/email-status
+export const getEmailStatus = async (req, res) => {
+  const status = getEmailConfigStatus();
+  return res.status(200).json({
+    success: true,
+    emailStatus: {
+      ...status,
+      recipient: req.user.email,
+    },
+  });
+};
+
+// POST /api/auth/test-email
+export const testEmailNotification = async (req, res) => {
+  const status = getEmailConfigStatus();
+  if (!status.configured) {
+    return res.status(400).json({
+      success: false,
+      message:
+        "SMTP is not configured on the backend. Set SMTP_USER and SMTP_PASS in backend/.env.",
+    });
+  }
+
+  const result = await sendTestEmail({
+    to: req.user.email,
+    name: req.user.name,
+  });
+
+  if (!result.sent) {
+    return res.status(502).json({
+      success: false,
+      message: `Failed to send test email: ${result.error}`,
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: `Test email sent to ${req.user.email}`,
   });
 };

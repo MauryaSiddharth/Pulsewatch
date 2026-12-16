@@ -46,6 +46,11 @@ const monitorSchema = new mongoose.Schema(
       default: true,
     },
 
+    emailAlerts: {
+      type: Boolean,
+      default: true,
+    },
+
     status: {
       type: String,
       enum: ["UNKNOWN", "UP", "DOWN"],

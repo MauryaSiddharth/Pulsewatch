@@ -1,57 +1,78 @@
 # PulseWatch
 
-A minimal, full-stack **Uptime & Incident Monitoring** platform built with **React, Node.js, Express, MongoDB, Redis, and BullMQ**.
+A full-stack, responsive **Uptime & Incident Monitoring** platform built with **React, Node.js, Express, MongoDB, Redis, BullMQ, and Nodemailer**.
 
-PulseWatch monitors websites and APIs on a schedule, tracks response times and uptime percentages, opens incidents after consecutive failures, and sends email alerts when services go down or recover.
+PulseWatch automatically pings your websites and APIs on a schedule (`1`, `5`, or `10` minutes), measures response latency, detects real outages (ignoring single-check blips), and sends **Warning**, **Down**, and **Recovery** email alerts.
 
 ---
 
-## Architecture
+## Screenshots
+
+### Desktop View
+![PulseWatch Desktop Landing](docs/screenshots/landing-desktop.png)
+
+### Mobile Responsive View
+<img src="docs/screenshots/landing-mobile.png" alt="PulseWatch Mobile View" width="360" />
+
+---
+
+## Why We Run 3 Backend Processes (Server + Scheduler + Worker)
+
+Instead of putting everything into one Express server, PulseWatch splits the backend into **3 independent processes**:
+
+1. **API Server (`server.js`)** — Handles user login/signup, dashboard queries, monitor CRUD, and stats.
+   - *Why separate?* Users get instant API responses without waiting for slow external website pings or timeouts (up to 30 seconds).
+2. **Scheduler (`scheduler/monitor.schedule.js`)** — Wakes up every **10 seconds**, checks MongoDB for monitors whose `nextCheckAt <= now`, and pushes deduplicated jobs (`monitor-<id>-<timestamp>`) into Redis/BullMQ.
+   - *Why separate?* Keeps time-based polling simple and prevents duplicate jobs if multiple workers are running.
+3. **Worker (`workers/monitor.worker.js`)** — Pulls jobs from the BullMQ queue (with `concurrency: 5`), pings each URL, records response time, updates incident state, and sends email alerts.
+   - *Why separate?* You can scale workers horizontally (run 2, 5, or 10 workers) to monitor hundreds of URLs in parallel without slowing down the web API.
 
 ```text
-React Frontend (Vite)
-        │
+React Frontend (Vite + React Router)
+        │  (/api proxy locally, VITE_API_URL in prod)
         ▼
 Express REST API (server.js) ──────► MongoDB (Users, Monitors, Results, Incidents)
                                            ▲
 Scheduler (every 10s)                      │
         │                                  │
         ▼                                  │
-Redis / BullMQ Queue ──► Worker(s) ────────┴──► Email Alerts (Nodemailer)
+Redis / BullMQ Queue ──► Worker(s) ────────┴──► Email Alerts (Nodemailer SMTP)
+                   (concurrency: 5)             (Warning -> Down -> Recovered)
 ```
 
-### Why 3 Backend Processes?
-1. **API Server (`server.js`)**: Handles authentication, monitor CRUD, stats, and incident queries without being blocked by slow HTTP pings.
-2. **Scheduler (`scheduler/monitor.schedule.js`)**: Runs every 10 seconds to find due monitors and enqueue deduplicated check jobs into BullMQ.
-3. **Worker (`workers/monitor.worker.js`)**: Processes check jobs concurrently (`concurrency: 5`), retries transient failures with exponential backoff, records latency, and manages incident state.
+---
+
+## How Incident & Email Logic Works
+
+To avoid false alarms from a single network blip, PulseWatch uses a **2-strike state machine**:
+
+1. **1st Failed Check** (`consecutiveFailures === 1`):
+   - Does **not** open an incident yet.
+   - Sends an early **`WARNING`** email to the monitor owner (if `emailAlerts` is enabled).
+2. **2nd Consecutive Failed Check** (`consecutiveFailures >= 2`):
+   - Opens an **`OPEN`** incident in MongoDB (protected by a partial unique index so only 1 `OPEN` incident can exist per monitor).
+   - Sends a **`DOWN`** email with the failure reason and full clickable URL.
+3. **Recovery Check** (`isUp === true`):
+   - Resets `consecutiveFailures` to `0`.
+   - Marks the `OPEN` incident as **`RESOLVED`** and sends a **`RECOVERED`** email.
 
 ---
 
-## Features
+## Key Features
 
-- **JWT Authentication**: Register, login, and session verification (`bcryptjs` + `jsonwebtoken`).
-- **Monitor Management**: Create, edit, pause/resume, and delete monitors (1, 5, or 10 min intervals) with cascade cleanup.
-- **SSRF Protection**: Validates URLs (`http`/`https` only) and blocks `localhost` and private IP ranges via `dns.lookup`.
-- **Smart Incident Detection**: Requires `2` consecutive failed checks before opening an `OPEN` incident (enforced by a MongoDB partial unique index) and auto-resolves on recovery.
-- **Email Alerts**: Sends `DOWN` and `RECOVERED` notifications via `nodemailer` when SMTP credentials are configured.
-- **Analytics & Monochrome UI**: Black-and-white React dashboard with summary cards, response-time bar chart, paginated check history, and incident filters.
+- **Responsive Dark UI**: Mobile-first layout with semantic status badges (`UP`, `DOWN`, `PAUSED`), search filtering, and response-time bar charts.
+- **Dynamic URL Routing**: Powered by `react-router-dom` (`/`, `/login`, `/register`, `/dashboard`, `/monitors/:id`, `/incidents?status=...`) with SPA rewrite support (`vercel.json` & `public/_redirects`).
+- **SSRF Protection**: Validates URLs (`http`/`https` only) and blocks `localhost` and private IP ranges via `dns.lookup` before workers make any request.
+- **Email Test & Toggle**: Test SMTP delivery from the dashboard (**Send Test Email**) and mute/unmute email alerts per monitor.
 
 ---
 
-## Tech Stack
-
-- **Frontend**: React 19, Vite, Axios, Inter & JetBrains Mono
-- **Backend**: Node.js, Express 5, Mongoose, BullMQ, ioredis, Nodemailer
-- **Database & Queue**: MongoDB, Redis
-
----
-
-## Local Setup
+## Local Setup & Testing
 
 ### 1. Prerequisites
-- Node.js (v18+)
+- Node.js `v18+`
 - MongoDB (local or MongoDB Atlas)
-- Redis (local or cloud Redis)
+- Redis (local or Upstash/Redis Cloud)
 
 ### 2. Backend Setup
 ```bash
@@ -59,17 +80,17 @@ cd backend
 npm install
 cp .env.example .env
 ```
-Fill in `MONGO_URI`, `JWT_SECRET`, `REDIS_URL`, and optional `SMTP_*` values in `backend/.env`.
+Fill in `MONGO_URI`, `JWT_SECRET`, `REDIS_URL`, and `SMTP_*` in `backend/.env`.
 
-Start the 3 backend processes in separate terminals:
+Start all **3 backend processes** in separate terminals:
 ```bash
-# Terminal 1: REST API
+# Terminal 1: API Server
 npm run dev
 
-# Terminal 2: Job Scheduler
+# Terminal 2: Scheduler (polls every 10s)
 npm run scheduler
 
-# Terminal 3: Background Worker
+# Terminal 3: Worker (processes checks & sends emails)
 npm run worker
 ```
 
@@ -83,23 +104,41 @@ Open `http://localhost:5173` in your browser.
 
 ---
 
-## API Endpoints
+## Environment Variables
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Health check |
-| `POST` | `/api/auth/register` | Register a new user |
-| `POST` | `/api/auth/login` | Login and receive JWT |
-| `GET` | `/api/auth/me` | Get current user |
-| `GET` | `/api/monitors/summary` | Dashboard summary counts |
-| `GET` | `/api/monitors` | List user monitors |
-| `POST` | `/api/monitors` | Create monitor |
-| `GET` | `/api/monitors/:id` | Get single monitor |
-| `PATCH` | `/api/monitors/:id` | Update monitor |
-| `PATCH` | `/api/monitors/:id/toggle` | Pause or resume monitor |
-| `DELETE` | `/api/monitors/:id` | Delete monitor & its history |
-| `GET` | `/api/monitors/:monitorId/history` | Paginated check history |
-| `GET` | `/api/monitors/:monitorId/stats` | Uptime % & average latency |
-| `GET` | `/api/incidents` | List incidents (`?status=OPEN\|RESOLVED`) |
-| `GET` | `/api/incidents/:id` | Get single incident |
-| `PATCH` | `/api/incidents/:id/resolve` | Manually resolve incident |
+### Backend (`backend/.env`)
+| Variable | Required | Description | Example |
+| :--- | :--- | :--- | :--- |
+| `PORT` | Yes | API server port | `3000` |
+| `MONGO_URI` | Yes | MongoDB connection string | `mongodb+srv://.../pulsewatch` |
+| `JWT_SECRET` | Yes | Secret for signing JWTs | `your_jwt_secret` |
+| `REDIS_URL` | Yes | Redis connection URI | `redis://localhost:6379` |
+| `FRONTEND_URL` | Prod | Allowed CORS origin(s), comma-separated | `https://pulsewatch.vercel.app` |
+| `SMTP_HOST` | Alerts | SMTP host (Brevo / Gmail) | `smtp-relay.brevo.com` |
+| `SMTP_PORT` | Alerts | SMTP port (`587` or `465`) | `587` |
+| `SMTP_USER` | Alerts | SMTP username | `your-smtp-user` |
+| `SMTP_PASS` | Alerts | SMTP password / App Password | `your-smtp-pass` |
+| `SMTP_FROM` | Alerts | Verified sender email | `alerts@yourdomain.com` |
+
+### Frontend (`frontend/.env`)
+| Variable | Required | Description | Example |
+| :--- | :--- | :--- | :--- |
+| `VITE_API_URL` | Prod | Backend API base URL (omit locally) | `https://pulsewatch-api.onrender.com/api` |
+
+---
+
+## Step-by-Step Deployment & Integration
+
+1. **Databases & SMTP**:
+   - Create a free **MongoDB Atlas** cluster (`MONGO_URI`).
+   - Create a free **Upstash Redis** database (`REDIS_URL`).
+   - Set up **Brevo** (verify sender & deactivate IP restriction for SMTP keys in **Security → Authorized IPs**) or **Gmail App Password**.
+2. **Backend (Render / Railway)** — deploy 3 services from `backend/`:
+   - **Web Service**: `npm start` (set all env vars + `PORT=3000`).
+   - **Background Worker 1**: `npm run scheduler` (set `MONGO_URI`, `REDIS_URL`).
+   - **Background Worker 2**: `npm run worker` (set `MONGO_URI`, `REDIS_URL`, `SMTP_*`).
+3. **Frontend (Vercel / Netlify)** — deploy from `frontend/`:
+   - Build command: `npm run build` | Output directory: `dist`.
+   - Set `VITE_API_URL=https://your-backend-url.onrender.com/api`.
+4. **Integrate CORS**:
+   - Set `FRONTEND_URL=https://your-frontend-url.vercel.app` on the Backend Web Service and redeploy.

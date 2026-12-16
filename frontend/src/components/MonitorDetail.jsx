@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import api from "../api/client";
 
-function MonitorDetail({ monitor, onBack }) {
+function MonitorDetail() {
+  const { id } = useParams();
+  const [monitor, setMonitor] = useState(null);
   const [stats, setStats] = useState(null);
   const [history, setHistory] = useState([]);
   const [page, setPage] = useState(1);
@@ -13,11 +16,13 @@ function MonitorDetail({ monitor, onBack }) {
     try {
       setError("");
       setLoading(true);
-      const [statsRes, historyRes] = await Promise.all([
-        api.get(`/monitors/${monitor._id}/stats`),
-        api.get(`/monitors/${monitor._id}/history?page=${targetPage}&limit=10`),
+      const [monitorRes, statsRes, historyRes] = await Promise.all([
+        api.get(`/monitors/${id}`),
+        api.get(`/monitors/${id}/stats`),
+        api.get(`/monitors/${id}/history?page=${targetPage}&limit=10`),
       ]);
 
+      setMonitor(monitorRes.data.monitor);
       setStats(statsRes.data.stats);
       setHistory(historyRes.data.data || []);
       setTotalPages(historyRes.data.pagination?.totalPages || 1);
@@ -29,8 +34,12 @@ function MonitorDetail({ monitor, onBack }) {
   };
 
   useEffect(() => {
+    setPage(1);
+  }, [id]);
+
+  useEffect(() => {
     loadDetails(page);
-  }, [monitor._id, page]);
+  }, [id, page]);
 
   const chartData = [...history].reverse();
   const maxResponseTime = Math.max(
@@ -38,20 +47,40 @@ function MonitorDetail({ monitor, onBack }) {
     100
   );
 
+  const statusBadgeClass =
+    monitor?.status === "UP"
+      ? "badge badge-up"
+      : monitor?.status === "DOWN"
+      ? "badge badge-down"
+      : "badge badge-muted";
+
   return (
     <div className="container">
       <div className="page-header">
         <div>
-          <button
-            type="button"
+          <Link
+            to="/dashboard"
             className="btn btn-sm"
-            style={{ marginBottom: "10px" }}
-            onClick={onBack}
+            style={{ marginBottom: "12px" }}
           >
             &larr; Back to Monitors
-          </button>
-          <h1 className="page-title">{monitor.name}</h1>
-          <p className="page-subtitle mono">{monitor.url}</p>
+          </Link>
+          <div className="detail-title-row">
+            <h1 className="page-title">{monitor?.name || "Monitor Details"}</h1>
+            {monitor && (
+              <span className={statusBadgeClass}>{monitor.status}</span>
+            )}
+          </div>
+          {monitor && (
+            <div className="detail-meta">
+              <span className="mono muted-text">{monitor.url}</span>
+              <span className="meta-pill">Every {monitor.interval}m</span>
+              <span className="meta-pill">Timeout {monitor.timeout} ms</span>
+              <span className="meta-pill">
+                Email Alerts {monitor.emailAlerts !== false ? "ON" : "OFF"}
+              </span>
+            </div>
+          )}
         </div>
 
         <button
@@ -63,12 +92,12 @@ function MonitorDetail({ monitor, onBack }) {
         </button>
       </div>
 
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert alert-error">{error}</div>}
 
       {/* Stats Cards */}
       {stats && (
         <div className="stats-grid">
-          <div className="stat-card">
+          <div className="stat-card stat-card-up">
             <div className="stat-label">Uptime</div>
             <div className="stat-value">{stats.uptimePercentage}%</div>
           </div>
@@ -80,34 +109,30 @@ function MonitorDetail({ monitor, onBack }) {
             <div className="stat-label">Total Checks</div>
             <div className="stat-value">{stats.totalChecks}</div>
           </div>
-          <div className="stat-card">
+          <div className="stat-card stat-card-warn">
             <div className="stat-label">Open Incidents</div>
             <div className="stat-value">{stats.openIncidents}</div>
           </div>
         </div>
       )}
 
-      {/* Simple Response Time Chart */}
+      {/* Response Time Chart */}
       {chartData.length > 0 && (
         <div className="chart-card">
           <div className="chart-header">
             <div>
-              <h2 style={{ margin: 0, fontSize: "15px", color: "#fff" }}>
-                Response Time (Recent Checks)
-              </h2>
+              <h2 className="card-title">Response Time (Recent Checks)</h2>
               <p className="page-subtitle">
-                Solid bar = UP, dashed bar = DOWN (oldest to newest)
+                Green bar = UP, red dashed bar = DOWN (oldest to newest)
               </p>
             </div>
-            <span className="mono" style={{ color: "#a3a3a3" }}>
-              Peak: {maxResponseTime} ms
-            </span>
+            <span className="mono muted-text">Peak: {maxResponseTime} ms</span>
           </div>
 
           <div className="chart-bars">
             {chartData.map((item) => {
               const heightPercent = Math.max(
-                8,
+                10,
                 Math.round((item.responseTime / maxResponseTime) * 100)
               );
 
@@ -158,7 +183,7 @@ function MonitorDetail({ monitor, onBack }) {
                   <td>
                     <span
                       className={
-                        item.isUp ? "badge badge-solid" : "badge badge-outline"
+                        item.isUp ? "badge badge-up" : "badge badge-down"
                       }
                     >
                       {item.isUp ? "UP" : "DOWN"}
@@ -166,10 +191,8 @@ function MonitorDetail({ monitor, onBack }) {
                   </td>
                   <td className="mono">{item.statusCode ?? "-"}</td>
                   <td className="mono">{item.responseTime} ms</td>
-                  <td className="mono" style={{ color: "#a3a3a3" }}>
-                    {item.errorMessage || "-"}
-                  </td>
-                  <td className="mono" style={{ color: "#a3a3a3" }}>
+                  <td className="mono muted-text">{item.errorMessage || "-"}</td>
+                  <td className="mono muted-text">
                     {new Date(item.checkedAt).toLocaleString()}
                   </td>
                 </tr>

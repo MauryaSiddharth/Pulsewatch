@@ -11,7 +11,16 @@ const PORT = process.env.PORT || 3000;
 const app = express();
 
 // Middleware
-app.use(cors());
+const allowedOrigins = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.split(",").map((origin) => origin.trim())
+  : null;
+
+app.use(
+  cors({
+    origin: allowedOrigins || true,
+    credentials: true,
+  })
+);
 app.use(express.json());
 
 // Health check route

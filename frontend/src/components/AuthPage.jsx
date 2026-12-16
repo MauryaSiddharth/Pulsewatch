@@ -1,13 +1,20 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import api from "../api/client";
 
-function AuthPage({ initialMode = "login", onAuthSuccess, onBackHome }) {
-  const [mode, setMode] = useState(initialMode);
+function AuthPage({ initialMode = "login", onAuthSuccess }) {
+  const navigate = useNavigate();
+  const mode = initialMode;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const switchMode = (nextMode) => {
+    setError("");
+    navigate(nextMode === "login" ? "/login" : "/register");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -33,54 +40,45 @@ function AuthPage({ initialMode = "login", onAuthSuccess, onBackHome }) {
   return (
     <div className="auth-wrapper">
       <div className="auth-card">
-        {onBackHome && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ marginBottom: "16px" }}
-            onClick={onBackHome}
-          >
-            &larr; Back to Home
-          </button>
-        )}
-        <div className="brand">
+        <Link to="/" className="btn btn-sm" style={{ marginBottom: "18px" }}>
+          &larr; Back to Home
+        </Link>
+
+        <div className="brand" style={{ marginBottom: "6px" }}>
           <span className="brand-dot" />
           <span>PulseWatch</span>
         </div>
         <p className="page-subtitle">
-          Minimal uptime monitoring for your websites and APIs.
+          {mode === "login"
+            ? "Sign in to view your monitors and incident alerts."
+            : "Create your account to start monitoring in seconds."}
         </p>
 
         <div className="auth-tabs">
           <button
             type="button"
             className={`btn ${mode === "login" ? "btn-active" : ""}`}
-            onClick={() => {
-              setMode("login");
-              setError("");
-            }}
+            onClick={() => switchMode("login")}
           >
             Login
           </button>
           <button
             type="button"
             className={`btn ${mode === "register" ? "btn-active" : ""}`}
-            onClick={() => {
-              setMode("register");
-              setError("");
-            }}
+            onClick={() => switchMode("register")}
           >
             Register
           </button>
         </div>
 
-        {error && <div className="alert">{error}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
 
         <form className="stack" onSubmit={handleSubmit}>
           {mode === "register" && (
             <div className="field">
-              <label>Name</label>
+              <label htmlFor="auth-name">Full Name</label>
               <input
+                id="auth-name"
                 className="input"
                 type="text"
                 placeholder="John Doe"
@@ -92,8 +90,9 @@ function AuthPage({ initialMode = "login", onAuthSuccess, onBackHome }) {
           )}
 
           <div className="field">
-            <label>Email</label>
+            <label htmlFor="auth-email">Email Address</label>
             <input
+              id="auth-email"
               className="input"
               type="email"
               placeholder="you@example.com"
@@ -104,8 +103,9 @@ function AuthPage({ initialMode = "login", onAuthSuccess, onBackHome }) {
           </div>
 
           <div className="field">
-            <label>Password</label>
+            <label htmlFor="auth-password">Password</label>
             <input
+              id="auth-password"
               className="input"
               type="password"
               placeholder="Min 8 characters"
@@ -119,6 +119,7 @@ function AuthPage({ initialMode = "login", onAuthSuccess, onBackHome }) {
           <button
             type="submit"
             className="btn btn-primary"
+            style={{ marginTop: "4px" }}
             disabled={loading}
           >
             {loading

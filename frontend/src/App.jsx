@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import api from "./api/client";
 import LandingPage from "./components/LandingPage";
 import AuthPage from "./components/AuthPage";
@@ -7,12 +8,19 @@ import Dashboard from "./components/Dashboard";
 import MonitorDetail from "./components/MonitorDetail";
 import IncidentsPage from "./components/IncidentsPage";
 
+function ProtectedLayout({ user, onLogout, children }) {
+  return (
+    <div className="app-shell">
+      <Navbar user={user} onLogout={onLogout} />
+      <main className="app-main">{children}</main>
+    </div>
+  );
+}
+
 function App() {
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [authView, setAuthView] = useState(null); // null | "login" | "register"
-  const [currentPage, setCurrentPage] = useState("dashboard");
-  const [selectedMonitor, setSelectedMonitor] = useState(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const checkUser = async () => {
@@ -38,70 +46,100 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem("token");
     setUser(null);
-    setAuthView(null);
-    setSelectedMonitor(null);
-    setCurrentPage("dashboard");
+    navigate("/", { replace: true });
   };
 
-  const handleSelectMonitor = (monitor) => {
-    setSelectedMonitor(monitor);
-    setCurrentPage("detail");
+  const handleAuthSuccess = (loggedInUser) => {
+    setUser(loggedInUser);
+    navigate("/dashboard", { replace: true });
   };
 
   if (checkingAuth) {
     return (
       <div className="auth-wrapper">
-        <div style={{ color: "#a3a3a3" }}>Loading PulseWatch...</div>
+        <div className="loading-pill">
+          <span className="status-dot status-dot-up pulse" />
+          <span>Loading PulseWatch...</span>
+        </div>
       </div>
     );
   }
 
-  if (!user) {
-    if (authView) {
-      return (
-        <AuthPage
-          initialMode={authView}
-          onBackHome={() => setAuthView(null)}
-          onAuthSuccess={(loggedInUser) => {
-            setUser(loggedInUser);
-            setAuthView(null);
-            setCurrentPage("dashboard");
-          }}
-        />
-      );
-    }
-
-    return <LandingPage onOpenAuth={(mode) => setAuthView(mode)} />;
-  }
-
   return (
-    <div>
-      <Navbar
-        user={user}
-        currentPage={currentPage}
-        onNavigate={(page) => {
-          setCurrentPage(page);
-          if (page !== "detail") setSelectedMonitor(null);
-        }}
-        onLogout={handleLogout}
+    <Routes>
+      <Route
+        path="/"
+        element={
+          user ? <Navigate to="/dashboard" replace /> : <LandingPage />
+        }
       />
 
-      {currentPage === "dashboard" && (
-        <Dashboard onSelectMonitor={handleSelectMonitor} />
-      )}
+      <Route
+        path="/login"
+        element={
+          user ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <AuthPage initialMode="login" onAuthSuccess={handleAuthSuccess} />
+          )
+        }
+      />
 
-      {currentPage === "detail" && selectedMonitor && (
-        <MonitorDetail
-          monitor={selectedMonitor}
-          onBack={() => {
-            setSelectedMonitor(null);
-            setCurrentPage("dashboard");
-          }}
-        />
-      )}
+      <Route
+        path="/register"
+        element={
+          user ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <AuthPage initialMode="register" onAuthSuccess={handleAuthSuccess} />
+          )
+        }
+      />
 
-      {currentPage === "incidents" && <IncidentsPage />}
-    </div>
+      <Route
+        path="/dashboard"
+        element={
+          user ? (
+            <ProtectedLayout user={user} onLogout={handleLogout}>
+              <Dashboard user={user} />
+            </ProtectedLayout>
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+
+      <Route
+        path="/monitors/:id"
+        element={
+          user ? (
+            <ProtectedLayout user={user} onLogout={handleLogout}>
+              <MonitorDetail />
+            </ProtectedLayout>
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+
+      <Route
+        path="/incidents"
+        element={
+          user ? (
+            <ProtectedLayout user={user} onLogout={handleLogout}>
+              <IncidentsPage />
+            </ProtectedLayout>
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+
+      <Route
+        path="*"
+        element={<Navigate to={user ? "/dashboard" : "/"} replace />}
+      />
+    </Routes>
   );
 }
 

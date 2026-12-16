@@ -8,7 +8,7 @@ import { validateMonitorUrl } from "../utils/validateUrl.js";
 // POST /api/monitors
 export const createMonitor = async (req, res) => {
   try {
-    const { name, url, interval, timeout } = req.body;
+    const { name, url, interval, timeout, emailAlerts } = req.body;
 
     if (!name || typeof name !== "string" || !name.trim() || !url) {
       return res.status(400).json({
@@ -51,6 +51,7 @@ export const createMonitor = async (req, res) => {
       url: urlCheck.url,
       interval: selectedInterval,
       timeout: selectedTimeout,
+      emailAlerts: typeof emailAlerts === "boolean" ? emailAlerts : true,
       status: "UNKNOWN",
       isActive: true,
       nextCheckAt: new Date(),
@@ -172,7 +173,7 @@ export const updateMonitor = async (req, res) => {
       });
     }
 
-    const allowedFields = ["name", "url", "interval", "timeout"];
+    const allowedFields = ["name", "url", "interval", "timeout", "emailAlerts"];
     const updates = {};
 
     for (const field of allowedFields) {
@@ -228,6 +229,16 @@ export const updateMonitor = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Timeout must be between 1000 and 30000 ms",
+      });
+    }
+
+    if (
+      updates.emailAlerts !== undefined &&
+      typeof updates.emailAlerts !== "boolean"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "emailAlerts must be a boolean",
       });
     }
 

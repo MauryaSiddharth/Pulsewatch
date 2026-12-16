@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/client";
 
+const VALID_FILTERS = ["ALL", "OPEN", "RESOLVED"];
+
 function IncidentsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialFilter = VALID_FILTERS.includes(searchParams.get("status"))
+    ? searchParams.get("status")
+    : "ALL";
+
   const [incidents, setIncidents] = useState([]);
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState(initialFilter);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -45,6 +53,11 @@ function IncidentsPage() {
   const handleFilterChange = (nextFilter) => {
     setStatusFilter(nextFilter);
     setPage(1);
+    if (nextFilter === "ALL") {
+      setSearchParams({});
+    } else {
+      setSearchParams({ status: nextFilter });
+    }
   };
 
   return (
@@ -58,7 +71,7 @@ function IncidentsPage() {
         </div>
 
         <div className="row-actions">
-          {["ALL", "OPEN", "RESOLVED"].map((tab) => (
+          {VALID_FILTERS.map((tab) => (
             <button
               key={tab}
               type="button"
@@ -73,7 +86,7 @@ function IncidentsPage() {
         </div>
       </div>
 
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert alert-error">{error}</div>}
 
       <div className="table-wrap">
         {loading ? (
@@ -96,10 +109,19 @@ function IncidentsPage() {
               {incidents.map((incident) => (
                 <tr key={incident._id}>
                   <td>
-                    <div style={{ fontWeight: 600, color: "#fff" }}>
-                      {incident.monitorId?.name || "Deleted Monitor"}
-                    </div>
-                    <div className="mono" style={{ color: "#a3a3a3" }}>
+                    {incident.monitorId?._id ? (
+                      <Link
+                        to={`/monitors/${incident.monitorId._id}`}
+                        className="monitor-link"
+                      >
+                        {incident.monitorId.name}
+                      </Link>
+                    ) : (
+                      <div style={{ fontWeight: 600, color: "var(--white)" }}>
+                        Deleted Monitor
+                      </div>
+                    )}
+                    <div className="mono muted-text">
                       {incident.monitorId?.url || "-"}
                     </div>
                   </td>
@@ -107,18 +129,18 @@ function IncidentsPage() {
                     <span
                       className={
                         incident.status === "OPEN"
-                          ? "badge badge-solid"
-                          : "badge badge-muted"
+                          ? "badge badge-down"
+                          : "badge badge-up"
                       }
                     >
                       {incident.status}
                     </span>
                   </td>
                   <td className="mono">{incident.reason}</td>
-                  <td className="mono" style={{ color: "#a3a3a3" }}>
+                  <td className="mono muted-text">
                     {new Date(incident.startedAt).toLocaleString()}
                   </td>
-                  <td className="mono" style={{ color: "#a3a3a3" }}>
+                  <td className="mono muted-text">
                     {incident.resolvedAt
                       ? new Date(incident.resolvedAt).toLocaleString()
                       : "-"}
@@ -133,8 +155,8 @@ function IncidentsPage() {
                         Resolve
                       </button>
                     ) : (
-                      <span style={{ color: "#737373", fontSize: "12px" }}>
-                        Done
+                      <span className="muted-text" style={{ fontSize: "13px" }}>
+                        Resolved
                       </span>
                     )}
                   </td>

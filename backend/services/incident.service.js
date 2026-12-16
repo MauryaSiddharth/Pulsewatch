@@ -1,9 +1,19 @@
 import Monitor from "../models/monitor.model.js";
 import Incident from "../models/incident.model.js";
 import User from "../models/user.model.js";
-import { sendDownAlert, sendRecoveryAlert } from "./email.service.js";
+import {
+  sendWarningAlert,
+  sendDownAlert,
+  sendRecoveryAlert,
+} from "./email.service.js";
 
 const FAILURE_THRESHOLD = 2;
+
+const getFailureReason = (result) =>
+  result.errorMessage ||
+  (result.statusCode
+    ? `Received HTTP ${result.statusCode}`
+    : "Website check failed");
 
 export const updateIncidentState = async (monitorId, result) => {
   // Case 1: Website is UP -> reset failure count and resolve any open incident
@@ -31,7 +41,7 @@ export const updateIncidentState = async (monitorId, result) => {
     if (resolvedIncident) {
       console.log("Incident resolved:", resolvedIncident._id);
 
-      if (monitor) {
+      if (monitor && monitor.emailAlerts !== false) {
         const user = await User.findById(monitor.userId).select("email");
         if (user?.email) {
           await sendRecoveryAlert({
@@ -60,11 +70,24 @@ export const updateIncidentState = async (monitorId, result) => {
     throw new Error("Monitor not found while updating incident");
   }
 
+  const reason = getFailureReason(result);
   console.log("Consecutive failures:", monitor.consecutiveFailures);
 
-  // Wait for FAILURE_THRESHOLD consecutive failures before opening an incident
+  // Send early warning email on the 1st failed check before opening an incident
   if (monitor.consecutiveFailures < FAILURE_THRESHOLD) {
-    console.log("Waiting for another failed check before opening incident");
+    console.log("Sending warning and waiting for another failed check");
+    if (monitor.consecutiveFailures === 1 && monitor.emailAlerts !== false) {
+      const user = await User.findById(monitor.userId).select("email");
+      if (user?.email) {
+        await sendWarningAlert({
+          to: user.email,
+          monitorName: monitor.name,
+          url: monitor.url,
+          reason,
+          checkedAt: new Date(),
+        });
+      }
+    }
     return;
   }
 
@@ -73,12 +96,6 @@ export const updateIncidentState = async (monitorId, result) => {
   if (existingOpen) {
     return;
   }
-
-  const reason =
-    result.errorMessage ||
-    (result.statusCode
-      ? `Received HTTP ${result.statusCode}`
-      : "Website check failed");
 
   try {
     const incident = await Incident.create({
@@ -90,15 +107,17 @@ export const updateIncidentState = async (monitorId, result) => {
 
     console.log("Incident is OPEN:", incident._id);
 
-    const user = await User.findById(monitor.userId).select("email");
-    if (user?.email) {
-      await sendDownAlert({
-        to: user.email,
-        monitorName: monitor.name,
-        url: monitor.url,
-        reason,
-        startedAt: incident.startedAt,
-      });
+    if (monitor.emailAlerts !== false) {
+      const user = await User.findById(monitor.userId).select("email");
+      if (user?.email) {
+        await sendDownAlert({
+          to: user.email,
+          monitorName: monitor.name,
+          url: monitor.url,
+          reason,
+          startedAt: incident.startedAt,
+        });
+      }
     }
   } catch (error) {
     // Ignore duplicate key error if another worker opened the incident concurrently
