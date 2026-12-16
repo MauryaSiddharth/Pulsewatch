@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
+    "start:all": "node start-all.js",
     "dev": "nodemon server.js",
     "scheduler": "node scheduler/monitor.schedule.js",
     "worker": "node workers/monitor.worker.js"

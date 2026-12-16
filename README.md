@@ -146,10 +146,15 @@ Open `http://localhost:5173` in your browser.
    - Create a free **MongoDB Atlas** cluster (`MONGO_URI`).
    - Create a free **Upstash Redis** database (`REDIS_URL`).
    - Set up **Brevo** (verify sender & deactivate IP restriction for SMTP keys in **Security → Authorized IPs**) or **Gmail App Password**.
-2. **Backend (Render / Railway)** — deploy 3 services from `backend/`:
-   - **Web Service**: `npm start` (set all env vars + `PORT=3000`).
-   - **Background Worker 1**: `npm run scheduler` (set `MONGO_URI`, `REDIS_URL`).
-   - **Background Worker 2**: `npm run worker` (set `MONGO_URI`, `REDIS_URL`, `SMTP_*`).
+2. **Backend (Render / Railway)**:
+   - **Free-Tier Option (Single Web Service — $0/month)**:
+     - Deploy **1 Web Service** from `backend/` with **Start Command**: `npm run start:all` (runs API server, scheduler, and worker in one process).
+     - Set all env vars (`PORT=3000`, `MONGO_URI`, `REDIS_URL`, `JWT_SECRET`, `SMTP_*`, `FRONTEND_URL`).
+     - *(Tip for Render Free Tier)*: Ping `https://your-backend-url.onrender.com/api/health` every 10 minutes using a free service like [cron-job.org](https://cron-job.org) so it stays awake.
+   - **Multi-Service Option (Production Scaling)**:
+     - **Web Service**: `npm start` (set all env vars + `PORT=3000`).
+     - **Background Worker 1**: `npm run scheduler` (set `MONGO_URI`, `REDIS_URL`).
+     - **Background Worker 2**: `npm run worker` (set `MONGO_URI`, `REDIS_URL`, `SMTP_*`).
 3. **Frontend (Vercel / Netlify)** — deploy from `frontend/`:
    - Build command: `npm run build` | Output directory: `dist`.
    - Set `VITE_API_URL=https://your-backend-url.onrender.com/api`.
