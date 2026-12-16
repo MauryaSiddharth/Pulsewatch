@@ -11,8 +11,23 @@ PulseWatch automatically pings your websites and APIs on a schedule (`1`, `5`, o
 ### Desktop View
 ![PulseWatch Desktop Landing](docs/screenshots/landing-desktop.png)
 
-### Mobile Responsive View
-<img src="docs/screenshots/landing-mobile.png" alt="PulseWatch Mobile View" width="360" />
+<!-- ### Mobile Responsive View -->
+<!-- <img src="docs/screenshots/landing-mobile.png" alt="PulseWatch Mobile View" width="360" /> -->
+
+<img src="docs/screenshots/dashboard.png" alt="PulseWatch Mobile View" width="360" />
+
+<img src="docs/screenshots/api_up.png" alt="PulseWatch Mobile View" width="360" />
+
+<img src="docs/screenshots/api_down.png" alt="PulseWatch Mobile View" width="360" />
+
+<img src="docs/screenshots/incidents.png" alt="PulseWatch Mobile View" width="360" />
+
+
+
+
+
+
+
 
 ---
 
